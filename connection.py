@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Basisklassen für Verbindungsaufbau
+
+Klassen:
+    - Protocol: Basiskalsse für Server-Client-Protokolle
+    - ProtocolData: Basisklasse für in Protokollen ausgetauschte Daten
+    - Server: Basisklasse für Serverobjekte
+    - Client: Basisklasse für Clientobjekte
+"""
+
+import abc  # Stellt Tools für abstrakte Klassen bereit
+import socket  # Stellt die Verbindung her
+import threading  # Wird benötigt, um die Verbindung nebenher aufrecht zu erhalten
+
+from .utils import Struct, StructInstance
+
+
+class ProtocolData(Struct):
+    """Wrapperklasse für Protokolldaten"""
+
+
+class Protocol(abc.ABC):
+    """Basisklasse für Protokolle"""
+
+    @abc.abstractmethod
+    def decode_data(self, data: bytes) -> StructInstance:
+        """Dekodiert empfangene Daten"""
+
+    @abc.abstractmethod
+    def encode_data(self, data: StructInstance) -> bytes:
+        """Kodiert zu sendende Daten"""
+
+    @abc.abstractmethod
+    def end_connection(self) -> bytes:
+        """Die Abschlusstrennung"""
+
+
+class Server(abc.ABC):
+    """Basisklasse für einen Server"""
+
+    main_socket: socket.socket
+    main_thread: threading.Thread
+    is_open: bool
+    host: str
+    port: int
+    timeout: int
+    protocol: Protocol
+
+    #  Das "*" macht, dass man Parameter benennen muss
+    def __init__(
+        self, /, *, host: str, port: int, protocol: Protocol, timeout: int = -1
+    ):
+        self.is_open = False
+        self.host = host
+        self.port = port
+        self.timeout = timeout
+        self.protocol = protocol
+
+    @abc.abstractmethod
+    def handle_data(
+        self, address: tuple[str, int], received: StructInstance
+    ) -> tuple[StructInstance, bool]:
+        """Verarbeitet empfangene Daten."""
+
+    def _handle_connection(
+        self, address: tuple[str, int], connection: socket.socket
+    ):
+        with connection:
+            while self.is_open:
+                buffer = b""  # Definiert einen Zwischenspeicher
+                while data := connection.recv(
+                    1024
+                ):  # Empfängt 1024 Bytes an Daten
+                    buffer += data
+                if buffer == self.protocol.end_connection():
+                    connection.close()
+                    return
+                protocol_data = self.protocol.decode_data(buffer)
+                to_send, quit_connection = self.handle_data(
+                    address, protocol_data
+                )
+                if quit_connection:
+                    connection.sendall(self.protocol.end_connection())
+                    return
+                buffer = self.protocol.encode_data(to_send)
+                connection.sendall(buffer)
+
+    def _mainloop(self):
+        self.main_socket = socket.socket(
+            family=socket.AF_INET,  # Benutzt IPv4
+            proto=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
+        )
+        self.main_socket.settimeout(self.timeout)
+        with (
+            self.main_socket
+        ):  # Stellt sicher, dass der socket geschlossen wird
+            self.main_socket.bind(
+                (self.host, self.port)
+            )  # Verbindet den Socket
+            # Akzeptiert höchstens eine wartende Verbindung ,bevor der
+            # Verbindungsaufbau scheitert.
+            self.main_socket.listen(1)
+            while self.is_open:
+                addr, con = (
+                    self.main_socket.accept()
+                )  # Nimmt eine Verbindung an
+                self._handle_connection(addr, con)
+
+    def __enter__(self):
+        if self.is_open:
+            raise RuntimeError("Can't restart an already running server")
+        self.is_open = True
+        # Lässt die Hauptscheife nebenläufig ablaufen
+        self.main_thread = threading.Thread(target=self._mainloop)
+        self.main_thread.start()
+
+    def __exit__(self, _exc_type, _exc_value, _exc_tb):
+        self.main_socket.close()
+        self.is_open = False
+        self.main_thread.join()  # Wartet, bis die Hauptschleife beendet ist
+
+
+class Client:
+    """Basisklasse für Clients.
+
+    Zum Absetzen eines Requests den Client in einen with-Block packen::
+
+    with Client(HOST, PORT, PROTOCOL, TIMEOUT) as client:
+        ...
+
+    """
+
+    connection: socket.socket
+    connection_alive: bool
+    host: str
+    port: int
+    protocol: Protocol
+    timeout: int
+
+    def __init__(
+        self, host: str, port: int, protocol: Protocol, timeout: int = -1
+    ):
+        self.timeout = timeout
+        self.protocol = protocol
+        self.host = host
+        self.port = port
+
+    def send_raw(self, data: bytes) -> bytes:
+        """Sendet Rohdaten"""
+        self.connection.sendall(data)
+        buffer = b""  # Definiert einen Zwischenspeicher
+        while data := self.connection.recv(
+            1024
+        ):  # Empfängt 1024 Bytes an Daten
+            buffer += data
+        return buffer
+
+    def send_data(self, data: StructInstance) -> StructInstance:
+        """Sendet Protokolldaten"""
+        raw_out = self.protocol.encode_data(data)
+        raw_in = self.send_raw(raw_out)
+        if raw_in == self.protocol.end_connection():
+            self.connection_alive = False
+            self.connection.close()
+        return self.protocol.decode_data(raw_in)
+
+    def __enter__(self):
+        self.connection = socket.socket(
+            family=socket.AF_INET,  # Benutzt IPv4
+            proto=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
+        )
+        self.connection.settimeout(self.timeout)
+        self.connection.connect((self.host, self.port))
+        self.connection_alive = True
+        self._connect_hook()
+
+    def _connect_hook(self):
+        """Wird aufgerufen, sobald die Verbindung gestartet wird"""
+
+    def __exit__(self, _exc_type, _exc_value, _exc_tb):
+        if self.connection_alive:
+            self.send_raw(self.protocol.end_connection())
+            self.connection_alive = False
