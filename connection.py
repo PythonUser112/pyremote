@@ -13,6 +13,8 @@ Klassen:
 import abc  # Stellt Tools für abstrakte Klassen bereit
 import socket  # Stellt die Verbindung her
 import threading  # Wird benötigt, um die Verbindung nebenher aufrecht zu erhalten
+import time
+from typing import Optional
 
 from .utils import Struct, StructInstance
 
@@ -36,12 +38,18 @@ class Protocol(abc.ABC):
     def end_connection(self) -> bytes:
         """Die Abschlusstrennung"""
 
+    @abc.abstractmethod
+    def is_transfer_completed(self, data: bytes) -> bool:
+        """Gibt zurück, ob die empfangenen Daten vollständig sind"""
+
 
 class Server(abc.ABC):
     """Basisklasse für einen Server"""
 
     main_socket: socket.socket
     main_thread: threading.Thread
+    binding_exception: Optional[Exception]
+    binding_complete: bool
     is_open: bool
     host: str
     port: int
@@ -68,12 +76,20 @@ class Server(abc.ABC):
         self, address: tuple[str, int], connection: socket.socket
     ):
         with connection:
+            connection.sendall(b"OK\x00")
             while self.is_open:
                 buffer = b""  # Definiert einen Zwischenspeicher
-                while data := connection.recv(
-                    1024
-                ):  # Empfängt 1024 Bytes an Daten
-                    buffer += data
+                try:
+                    while not self.protocol.is_transfer_completed(buffer):
+                        buffer += connection.recv(
+                            1024
+                        )  # Empfängt 1024 Bytes an Daten
+                except TimeoutError:
+                    connection.sendall(
+                        self.protocol.end_connection()
+                    )  # Der Client hat sich wohl aufgehangen
+                    connection.close()
+                    return
                 if buffer == self.protocol.end_connection():
                     connection.close()
                     return
@@ -90,31 +106,47 @@ class Server(abc.ABC):
     def _mainloop(self):
         self.main_socket = socket.socket(
             family=socket.AF_INET,  # Benutzt IPv4
-            proto=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
+            type=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
         )
         self.main_socket.settimeout(self.timeout)
         with (
             self.main_socket
         ):  # Stellt sicher, dass der socket geschlossen wird
-            self.main_socket.bind(
-                (self.host, self.port)
-            )  # Verbindet den Socket
+            try:
+                self.main_socket.bind(
+                    (self.host, self.port)
+                )  # Verbindet den Socket
+                self.binding_complete = True
+            except Exception as e:
+                self.binding_exception = e
+                self.binding_complete = True
+                return
             # Akzeptiert höchstens eine wartende Verbindung ,bevor der
             # Verbindungsaufbau scheitert.
             self.main_socket.listen(1)
             while self.is_open:
-                addr, con = (
-                    self.main_socket.accept()
-                )  # Nimmt eine Verbindung an
-                self._handle_connection(addr, con)
+                try:
+                    con, addr = (
+                        self.main_socket.accept()
+                    )  # Nimmt eine Verbindung an
+                    self._handle_connection(addr, con)
+                except TimeoutError:
+                    pass
 
     def __enter__(self):
         if self.is_open:
             raise RuntimeError("Can't restart an already running server")
         self.is_open = True
+        self.binding_complete = False
+        self.binding_exception = None
         # Lässt die Hauptscheife nebenläufig ablaufen
         self.main_thread = threading.Thread(target=self._mainloop)
         self.main_thread.start()
+        while not self.binding_complete:
+            time.sleep(0.01)  # Wartet, bis der Thread hochgefahren ist
+        if self.binding_exception:
+            raise self.binding_exception
+        return self
 
     def __exit__(self, _exc_type, _exc_value, _exc_tb):
         self.main_socket.close()
@@ -127,7 +159,7 @@ class Client:
 
     Zum Absetzen eines Requests den Client in einen with-Block packen::
 
-    with Client(HOST, PORT, PROTOCOL, TIMEOUT) as client:
+    with Client(host=HOST, port=PORT, protocol=PROTOCOL, timeout=TIMEOUT) as client:
         ...
 
     """
@@ -151,10 +183,10 @@ class Client:
         """Sendet Rohdaten"""
         self.connection.sendall(data)
         buffer = b""  # Definiert einen Zwischenspeicher
-        while data := self.connection.recv(
-            1024
-        ):  # Empfängt 1024 Bytes an Daten
-            buffer += data
+        while not self.protocol.is_transfer_completed(buffer):
+            buffer += self.connection.recv(
+                1024
+            )  # Empfängt 1024 Bytes an Daten
         return buffer
 
     def send_data(self, data: StructInstance) -> StructInstance:
@@ -169,17 +201,24 @@ class Client:
     def __enter__(self):
         self.connection = socket.socket(
             family=socket.AF_INET,  # Benutzt IPv4
-            proto=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
+            type=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
         )
         self.connection.settimeout(self.timeout)
         self.connection.connect((self.host, self.port))
         self.connection_alive = True
+        buffer = b""
+        while not buffer.endswith(
+            b"\x00"
+        ):  # Wartet, bis eine Verbindung möglich ist
+            buffer += self.connection.recv(1024)
         self._connect_hook()
+        return self
 
     def _connect_hook(self):
         """Wird aufgerufen, sobald die Verbindung gestartet wird"""
 
     def __exit__(self, _exc_type, _exc_value, _exc_tb):
         if self.connection_alive:
-            self.send_raw(self.protocol.end_connection())
+            self.connection.sendall(self.protocol.end_connection())
+            self.connection.close()
             self.connection_alive = False

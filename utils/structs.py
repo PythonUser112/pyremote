@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Wichtige Hilfsklassen, wie die Structs und StructInstances
+Hilfskalsse 'Struct' und 'StructInstance', die technisch wie typing.TypedDict funktionieren,
+aber einen Laufzeit-Typcheck nutzen.
 """
 
 from sys import version_info

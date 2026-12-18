@@ -21,7 +21,7 @@ class MockServerProtocol(EncryptedProtocol):
     """Testklasse für das Protokoll"""
 
     def __init__(self):
-        super().__init__(b"EXAMPLE")
+        super().__init__(header=b"EXAMPLE")
 
     def end_connection(self) -> bytes:
         """Wird hier zwar nicht gebraucht, ist aber notwendig wegen der abstrakten Klasse"""
@@ -49,7 +49,7 @@ class MockServerProtocol(EncryptedProtocol):
         """Wird hier zwar nicht gebraucht, ist aber notwendig wegen der abstrakten Klasse"""
         return False
 
-    def process_handshake(self, data: bytes) -> StructInstance:
+    def process_handshake(self, _data: bytes) -> StructInstance:
         """Wird hier zwar nicht gebraucht, ist aber notwendig wegen der abstrakten Klasse"""
         return ProtocolValue(value="Handshake")
 
@@ -60,12 +60,17 @@ class MockServerProtocol(EncryptedProtocol):
         return data.value.encode("utf-8")
 
 
+print("Generating keys...")
 server_protocol_1 = MockServerProtocol()
 server_protocol_2 = MockServerProtocol()
+print("Done!")
 
+print("Exchanging keys...")
 server_protocol_2.other_pubkey = server_protocol_1.pubkey
 server_protocol_1.other_pubkey = server_protocol_2.pubkey
+print("Done!")
 
+print("Testing...")
 for i in range(2001):
     str_length = random.randint(1, 100)
     string = ""
@@ -78,3 +83,5 @@ for i in range(2001):
     if value != string:
         print("ERROR: value mismatch!")
         break
+else:
+    print("Fully tested, no errors occured!")

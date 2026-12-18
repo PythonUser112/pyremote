@@ -6,12 +6,10 @@ Basisklassen für verschlüsselte Verbindungen
 
 Klassen:
     - EncryptedProtocol
-
-Exception:
-    - DecryptionError
 """
 
 import abc  # Tools für abstrakte Klassen
+import base64  # Hilft, Binärdaten als Text zu versenden
 import rsa  # Hilft beim Verschlüsseln und Signieren der Daten
 
 from .connection import Protocol, StructInstance
@@ -24,20 +22,21 @@ class EncryptedProtocol(Protocol):
     privkey: rsa.PrivateKey
     other_pubkey: rsa.PublicKey
     header: bytes
-    SIGNATURE_METHOD: str = (
+    signature_method: str = (
         "SHA-512"  # Standardhashmethode, benötigt für Signaturen
     )
 
-    def __init__(self, header: bytes):
+    def __init__(self, *, header: bytes, signature_method: str = "SHA-512"):
         if not isinstance(header, bytes):
             raise ValueError("Can't use '{header}' as header, expected bytes")
-        self.pubkey, self.privkey = rsa.newkeys(1024)
+        self.pubkey, self.privkey = rsa.newkeys(2048)
         self.header = header
+        self.signature_method = signature_method
 
     def encode_data(self, data: StructInstance) -> bytes:
         """Verschlüsselt und signiert zu übertragende Daten"""
         if self.is_handshake_struct(data):
-            return self.generate_handshake()
+            return self.generate_handshake() + b"\x00"
         to_encrypt = self.parse_struct(data)
         encrypted = rsa.encrypt(
             to_encrypt, self.other_pubkey
@@ -48,38 +47,42 @@ class EncryptedProtocol(Protocol):
         return (
             self.header
             + b";"
-            + str(len(encrypted)).encode("utf-8")
+            + base64.b64encode(encrypted)
             + b";"
-            + encrypted
-            + b";"
-            + signature
+            + base64.b64encode(signature)
+            + b"\x00"
         )
+
+    def is_transfer_completed(self, data: bytes) -> bool:
+        """Schaut, ob die Daten auf ein Nullbyte enden"""
+        return data.endswith(b"\00")
 
     def decode_data(self, data: bytes) -> StructInstance:
         """Entschlüsselt Nachrichten und prüft deren Signatur"""
-        if not data.startswith(self.header):
-            return self.get_invalid()
+        data = data[:-1]  # Ignoriert das Nullbyte
         if self.is_handshake(data):
             return self.process_handshake(data)
-        data = data[len(self.header) + 1 :]  # Ignoriert den Header
+        data = data.split(b";")
+        if not data[0] == self.header:
+            return
         try:
-            content_length = data.split(b";", maxsplit=1)[0]
-            data = data[
-                len(content_length) + 1 :
-            ]  # Ignoriert die mitgesendete Länge
-            content_length = int(content_length)
-            decoded = rsa.decrypt(data[:content_length], self.privkey)
-            signature = data[content_length + 1 :]
+            encrypted = base64.b64decode(data[1])
+            signature = base64.b64decode(data[2])
             try:
-                method = rsa.verify(decoded, signature, self.other_pubkey)
-                if method != self.SIGNATURE_METHOD:
+                decrypted = rsa.decrypt(encrypted, self.privkey)
+                self.early_data_hook(decrypted)
+                method = rsa.verify(decrypted, signature, self.other_pubkey)
+                if method != self.signature_method:
                     return self.get_invalid()
-            except rsa.VerificationError:
+            except (rsa.VerificationError, rsa.DecryptionError):
                 # The message is invalid!
                 return self.get_invalid()
         except TypeError:
             return self.get_invalid()
-        return self.generate_struct(decoded)
+        return self.generate_struct(decrypted)
+
+    def early_data_hook(self, data: bytes):
+        """Wird aufgerufen, sobald die Daten entschlüsselt sind."""
 
     # Generische Werte
     @abc.abstractmethod
