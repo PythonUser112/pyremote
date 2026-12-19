@@ -15,9 +15,9 @@ from collections.abc import Callable
 import base64
 import rsa
 
-from .connection import Client, ProtocolData, Server
+from .connection import Client, Protocol, ProtocolData, Server
 from .encrypted import EncryptedProtocol
-from .utils import StructInstance
+from .utils import enforce_typing, StructInstance
 
 
 class TextTransferProtocolText(ProtocolData):
@@ -38,16 +38,36 @@ class TextTransferProtocolHandshake(ProtocolData):
     """Markerklasse für Handshakes"""
 
 
-class TextTransferProtocol(EncryptedProtocol):
-    """Implementiert das TextTransferProtocol, ein Protokoll zum verschlüsselten Versenden von Text"""
+class TextTransferProtocol(Protocol):
+    """Implementiert das TextTransferProtocol, ein Protokoll zum Versenden von
+    Klartext"""
 
-    is_server: bool
+    def decode_data(self, data: bytes) -> StructInstance:
+        if data == self.end_connection():
+            return TextTransferProtocolConnectionEnd()
+        if not data.startswith(b"TTPv1;"):
+            return TextTransferProtocolInvalid()
+        return TextTransferProtocolText(text=data[6:].decode("utf-8"))
 
-    def __init__(self, *, is_server: bool = False):
-        super().__init__(header=b"TTPv1")
+    def encode_data(self, data: StructInstance) -> bytes:
+        return data.text.encode("utf-8") + b"\x00"
 
     def end_connection(self) -> bytes:
-        return b"TTPv1 EXIT\x00"
+        return b"TTPv1 END\x00"
+
+    def is_transfer_completed(self, data: bytes) -> bool:
+        return data.endswith(b"\x00")
+
+
+class SecureTextTransferProtocol(EncryptedProtocol):
+    """Implementiert das SecureTextTransferProtocol, ein Protokoll zum
+    verschlüsselten Versenden von Text"""
+
+    def __init__(self):
+        super().__init__(header=b"TTPSv1")
+
+    def end_connection(self) -> bytes:
+        return b"TTPSv1 EXIT\x00"
 
     def get_connection_end(self) -> StructInstance:
         return TextTransferProtocolConnectionEnd()
@@ -59,10 +79,10 @@ class TextTransferProtocol(EncryptedProtocol):
         key_bytes = base64.b64encode(
             self.pubkey.save_pkcs1("DER")
         )  # Speichert den Schlüssel
-        return b"TTPv1 HANDSHAKE;" + key_bytes
+        return b"TTPSv1 HANDSHAKE;" + key_bytes
 
     def is_handshake(self, data: bytes) -> bool:
-        return data.startswith(b"TTPv1 HANDSHAKE")
+        return data.startswith(b"TTPSv1 HANDSHAKE")
 
     def is_handshake_struct(self, struct: StructInstance) -> bool:
         return TextTransferProtocolHandshake.is_substruct(struct)
@@ -92,18 +112,23 @@ class TTPServer(Server):
         [str], str
     ]  # Eine Funktion, die einen String als Parameter hat und einen String zurückgibt
 
+    @enforce_typing
     def __init__(
         self,
         *,
         host: str,
         port: int,
         callback: Callable[[str], str],
-        timeout: int = -1,
+        encrypted: bool,
+        timeout: int = 5,
     ):
+        protocol = TextTransferProtocol()
+        if encrypted:
+            protocol = SecureTextTransferProtocol()
         super().__init__(
             host=host,
             port=port,
-            protocol=TextTransferProtocol(is_server=True),
+            protocol=protocol,
             timeout=timeout,
         )
         self.callback = callback
@@ -127,18 +152,30 @@ class TTPServer(Server):
 class TTPClient(Client):
     """Klasse, die den TTP-Client implementiert"""
 
-    def __init__(self, host: str, port: int, timeout: int = -1):
+    encrypted: bool
+
+    @enforce_typing
+    def __init__(
+        self, *, host: str, port: int, encrypted: bool, timeout: int = 5
+    ):
+        protocol = TextTransferProtocol()
+        if encrypted:
+            protocol = SecureTextTransferProtocol()
         super().__init__(
             host=host,
             port=port,
             timeout=timeout,
-            protocol=TextTransferProtocol(is_server=False),
+            protocol=protocol,
         )
+        self.encrypted = encrypted
 
     def _connect_hook(self):
-        """Führt einen Handshake durch. Wird implizit aufgerufen, sobald  die Verbindung funktioniert hat"""
-        self.send_data(TextTransferProtocolHandshake())
+        """Führt einen Handshake durch. Wird implizit aufgerufen, sobald
+        die Verbindung funktioniert hat"""
+        if self.encrypted:
+            self.send_data(TextTransferProtocolHandshake())
 
+    @enforce_typing
     def send(self, text: str) -> str:
         """Sendet Text zum Server"""
         received = self.send_data(TextTransferProtocolText(text=text))

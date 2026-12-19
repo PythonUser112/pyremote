@@ -16,7 +16,7 @@ import threading  # Wird benötigt, um die Verbindung nebenher aufrecht zu erhal
 import time
 from typing import Optional
 
-from .utils import Struct, StructInstance
+from .utils import enforce_typing, Struct, StructInstance
 
 
 class ProtocolData(Struct):
@@ -57,6 +57,7 @@ class Server(abc.ABC):
     protocol: Protocol
 
     #  Das "*" macht, dass man Parameter benennen muss
+    @enforce_typing  # Sorgt dafür, dass die Typen stimmen müssen
     def __init__(
         self, /, *, host: str, port: int, protocol: Protocol, timeout: int = -1
     ):
@@ -149,9 +150,9 @@ class Server(abc.ABC):
         return self
 
     def __exit__(self, _exc_type, _exc_value, _exc_tb):
-        self.main_socket.close()
         self.is_open = False
         self.main_thread.join()  # Wartet, bis die Hauptschleife beendet ist
+        self.main_socket.close()
 
 
 class Client:
@@ -171,6 +172,7 @@ class Client:
     protocol: Protocol
     timeout: int
 
+    @enforce_typing 
     def __init__(
         self, host: str, port: int, protocol: Protocol, timeout: int = -1
     ):
@@ -179,6 +181,7 @@ class Client:
         self.host = host
         self.port = port
 
+    @enforce_typing 
     def send_raw(self, data: bytes) -> bytes:
         """Sendet Rohdaten"""
         self.connection.sendall(data)
@@ -189,6 +192,7 @@ class Client:
             )  # Empfängt 1024 Bytes an Daten
         return buffer
 
+    @enforce_typing 
     def send_data(self, data: StructInstance) -> StructInstance:
         """Sendet Protokolldaten"""
         raw_out = self.protocol.encode_data(data)

@@ -12,7 +12,8 @@ import abc  # Tools für abstrakte Klassen
 import base64  # Hilft, Binärdaten als Text zu versenden
 import rsa  # Hilft beim Verschlüsseln und Signieren der Daten
 
-from .connection import Protocol, StructInstance
+from .connection import Protocol
+from .utils import enforce_typing, StructInstance
 
 
 class EncryptedProtocol(Protocol):
@@ -26,6 +27,7 @@ class EncryptedProtocol(Protocol):
         "SHA-512"  # Standardhashmethode, benötigt für Signaturen
     )
 
+    @enforce_typing
     def __init__(self, *, header: bytes, signature_method: str = "SHA-512"):
         if not isinstance(header, bytes):
             raise ValueError("Can't use '{header}' as header, expected bytes")
