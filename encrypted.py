@@ -66,7 +66,7 @@ class EncryptedProtocol(Protocol):
             return self.process_handshake(data)
         data = data.split(b";")
         if not data[0] == self.header:
-            return
+            return self.get_invalid()
         try:
             encrypted = base64.b64decode(data[1])
             signature = base64.b64decode(data[2])

@@ -46,7 +46,6 @@ class Protocol(abc.ABC):
 class Server(abc.ABC):
     """Basisklasse für einen Server"""
 
-    main_socket: socket.socket
     main_thread: threading.Thread
     binding_exception: Optional[Exception]
     binding_complete: bool
@@ -105,16 +104,16 @@ class Server(abc.ABC):
                 connection.sendall(buffer)
 
     def _mainloop(self):
-        self.main_socket = socket.socket(
+        main_socket = socket.socket(
             family=socket.AF_INET,  # Benutzt IPv4
             type=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
         )
-        self.main_socket.settimeout(self.timeout)
+        main_socket.settimeout(self.timeout)
         with (
-            self.main_socket
+            main_socket
         ):  # Stellt sicher, dass der socket geschlossen wird
             try:
-                self.main_socket.bind(
+                main_socket.bind(
                     (self.host, self.port)
                 )  # Verbindet den Socket
                 self.binding_complete = True
@@ -124,15 +123,17 @@ class Server(abc.ABC):
                 return
             # Akzeptiert höchstens eine wartende Verbindung ,bevor der
             # Verbindungsaufbau scheitert.
-            self.main_socket.listen(1)
+            main_socket.listen(1)
             while self.is_open:
                 try:
                     con, addr = (
-                        self.main_socket.accept()
+                        main_socket.accept()
                     )  # Nimmt eine Verbindung an
                     self._handle_connection(addr, con)
                 except TimeoutError:
                     pass
+            main_socket.settimeout(None)  # Das Programm wartet, bis der Client geschlossen ist
+            main_socket.close()
 
     def __enter__(self):
         if self.is_open:
@@ -152,7 +153,6 @@ class Server(abc.ABC):
     def __exit__(self, _exc_type, _exc_value, _exc_tb):
         self.is_open = False
         self.main_thread.join()  # Wartet, bis die Hauptschleife beendet ist
-        self.main_socket.close()
 
 
 class Client:
@@ -172,7 +172,7 @@ class Client:
     protocol: Protocol
     timeout: int
 
-    @enforce_typing 
+    @enforce_typing
     def __init__(
         self, host: str, port: int, protocol: Protocol, timeout: int = -1
     ):
@@ -181,7 +181,6 @@ class Client:
         self.host = host
         self.port = port
 
-    @enforce_typing 
     def send_raw(self, data: bytes) -> bytes:
         """Sendet Rohdaten"""
         self.connection.sendall(data)
@@ -192,7 +191,6 @@ class Client:
             )  # Empfängt 1024 Bytes an Daten
         return buffer
 
-    @enforce_typing 
     def send_data(self, data: StructInstance) -> StructInstance:
         """Sendet Protokolldaten"""
         raw_out = self.protocol.encode_data(data)

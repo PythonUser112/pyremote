@@ -8,7 +8,7 @@ import random
 
 from pyremote.ttp import TTPServer, TTPClient
 
-PORT = 6004
+PORT = 6000
 
 
 def generate_random_string() -> str:
