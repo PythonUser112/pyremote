@@ -79,7 +79,7 @@ for i in range(2001):
     data = server_protocol_1.encode_data(ProtocolValue(value=string))
     value = server_protocol_2.decode_data(data).value
     if i % 100 == 0:
-        print(f"Try #{i}, encrypting '{string}', sent '{data}', got '{value}'")
+        print(f"Try #{i}, encrypting {string}, sent {data}, got {value}")
     if value != string:
         print("ERROR: value mismatch!")
         break

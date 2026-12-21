@@ -20,7 +20,6 @@ def generate_random_string() -> str:
 
 
 def callback(data: str) -> str:
-    print(data)
     return data[::-1]
 
 

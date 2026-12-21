@@ -152,7 +152,11 @@ class Server(abc.ABC):
 
     def __exit__(self, _exc_type, _exc_value, _exc_tb):
         self.is_open = False
-        self.main_thread.join()  # Wartet, bis die Hauptschleife beendet ist
+        while self.main_thread.is_alive():
+            try:
+                self.main_thread.join()  # Wartet, bis die Hauptschleife beendet ist
+            except KeyboardInterrupt:
+                pass
 
 
 class Client:
