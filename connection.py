@@ -14,7 +14,7 @@ import abc  # Stellt Tools für abstrakte Klassen bereit
 import socket  # Stellt die Verbindung her
 import threading  # Wird benötigt, um die Verbindung nebenher aufrecht zu erhalten
 import time
-from typing import Optional
+from typing import Optional, Self, Union
 
 from .utils import enforce_typing, Struct, StructInstance
 
@@ -25,6 +25,11 @@ class ProtocolData(Struct):
 
 class Protocol(abc.ABC):
     """Basisklasse für Protokolle"""
+
+    def clone_and_bind(self, address: tuple[str, int]) -> Self:
+        """Wird aufgerufen, um einen Klon anzufertigen, aber zum Beispiel
+        bei EncryptedProtocol kein neues Schlüsselpaar anzufertigen"""
+        return self
 
     @abc.abstractmethod
     def decode_data(self, data: bytes) -> StructInstance:
@@ -58,7 +63,13 @@ class Server(abc.ABC):
     #  Das "*" macht, dass man Parameter benennen muss
     @enforce_typing  # Sorgt dafür, dass die Typen stimmen müssen
     def __init__(
-        self, /, *, host: str, port: int, protocol: Protocol, timeout: int = -1
+        self,
+        /,
+        *,
+        host: str,
+        port: int,
+        protocol: Protocol,
+        timeout: Union[int, float] = 1,
     ):
         self.is_open = False
         self.host = host
@@ -75,43 +86,47 @@ class Server(abc.ABC):
     def _handle_connection(
         self, address: tuple[str, int], connection: socket.socket
     ):
+        proto = self.protocol.clone_and_bind(address)
         with connection:
             connection.sendall(b"OK\x00")
             while self.is_open:
                 buffer = b""  # Definiert einen Zwischenspeicher
                 try:
-                    while not self.protocol.is_transfer_completed(buffer):
+                    while not proto.is_transfer_completed(buffer):
                         buffer += connection.recv(
                             1024
                         )  # Empfängt 1024 Bytes an Daten
                 except TimeoutError:
                     connection.sendall(
-                        self.protocol.end_connection()
+                        proto.end_connection()
                     )  # Der Client hat sich wohl aufgehangen
                     connection.close()
                     return
-                if buffer == self.protocol.end_connection():
+                if buffer == proto.end_connection():
                     connection.close()
                     return
-                protocol_data = self.protocol.decode_data(buffer)
+                protocol_data = proto.decode_data(buffer)
                 to_send, quit_connection = self.handle_data(
                     address, protocol_data
                 )
                 if quit_connection:
-                    connection.sendall(self.protocol.end_connection())
+                    connection.sendall(proto.end_connection())
                     return
-                buffer = self.protocol.encode_data(to_send)
+                buffer = proto.encode_data(to_send)
                 connection.sendall(buffer)
+            connection.sendall(proto.end_connection())
+            connection.setblocking(False)
+            connection.close()
 
     def _mainloop(self):
         main_socket = socket.socket(
             family=socket.AF_INET,  # Benutzt IPv4
             type=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
         )
+        main_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         main_socket.settimeout(self.timeout)
-        with (
-            main_socket
-        ):  # Stellt sicher, dass der socket geschlossen wird
+        threads = []
+        with main_socket:  # Stellt sicher, dass der socket geschlossen wird
             try:
                 main_socket.bind(
                     (self.host, self.port)
@@ -129,11 +144,19 @@ class Server(abc.ABC):
                     con, addr = (
                         main_socket.accept()
                     )  # Nimmt eine Verbindung an
-                    self._handle_connection(addr, con)
+                    thread = threading.Thread(
+                        target=self._handle_connection, args=(addr, con)
+                    )
+                    threads.append(thread)
+                    thread.start()
                 except TimeoutError:
                     pass
-            main_socket.settimeout(None)  # Das Programm wartet, bis der Client geschlossen ist
+            main_socket.setblocking(
+                True
+            )  # Das Programm wartet, bis der Client geschlossen ist
             main_socket.close()
+            for thread in threads:
+                thread.join()
 
     def __enter__(self):
         if self.is_open:
