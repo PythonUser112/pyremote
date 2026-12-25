@@ -48,14 +48,13 @@ def test(encrypted: bool):
                     print(
                         f"Try {i}, client sent {string}, expected {reversed_string}, got {out}"
                     )
-                if out != reversed_string:
-                    print("Mismatch!")
-                    break
+                assert out == reversed_string, "Output mismatch"
             print("CLIENT shutting down")
         print("CLIENT shut down")
         print("SERVER shutting down")
     print("SERVER shut down")
 
 
-test(False)
-test(True)
+if __name__ == "__main__":
+    test(False)
+    test(True)

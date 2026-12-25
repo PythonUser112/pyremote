@@ -65,7 +65,7 @@ class EncryptedProtocol(Protocol):
             to_encrypt, self.other_pubkey
         )  # Verschlüsselt die Daten
         signature = rsa.sign(
-            to_encrypt, self.privkey, "SHA-512"
+            to_encrypt, self.privkey, self.signature_method
         )  # Signiert die Daten
         return (
             self.header
