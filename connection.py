@@ -94,9 +94,12 @@ class Server(abc.ABC):
                 buffer = b""  # Definiert einen Zwischenspeicher
                 try:
                     while not proto.is_transfer_completed(buffer):
-                        buffer += connection.recv(
+                        data = connection.recv(
                             1024
                         )  # Empfängt 1024 Bytes an Daten
+                        if not data:  # Die Verbindung wurde geschlossen
+                            return
+                        buffer += data
                 except TimeoutError:
                     connection.sendall(
                         proto.end_connection()
@@ -219,9 +222,10 @@ class Client:
         self.connection.sendall(data)
         buffer = b""  # Definiert einen Zwischenspeicher
         while not self.protocol.is_transfer_completed(buffer):
-            buffer += self.connection.recv(
-                1024
-            )  # Empfängt 1024 Bytes an Daten
+            data = self.connection.recv(1024)  # Empfängt 1024 Bytes an Daten
+            if not data:
+                raise ConnectionAbortedError
+            buffer += data
         return buffer
 
     def send_data(self, data: ProtocolData) -> ProtocolData:
@@ -245,7 +249,11 @@ class Client:
         while not buffer.endswith(
             b"\x00"
         ):  # Wartet, bis eine Verbindung möglich ist
-            buffer += self.connection.recv(1024)
+            data = self.connection.recv(1024)
+            if not data:
+                self.connection.close()
+                raise ConnectionError("Couldn't connect: No response")
+            buffer += data
         self._connect_hook()
         return self
 
