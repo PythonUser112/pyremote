@@ -10,9 +10,10 @@ Klassen:
     - TTPClient
 """
 
-from collections.abc import Callable
-
 import base64
+from collections.abc import Callable
+from typing import Union
+
 import rsa
 
 from .connection import Client, Protocol, ProtocolData, Server
@@ -47,6 +48,7 @@ class TextTransferProtocol(Protocol):
             return TextTransferProtocolConnectionEnd()
         if not data.startswith(b"TTPv1;"):
             return TextTransferProtocolInvalid()
+        print(data)
         return TextTransferProtocolText(text=data[6:].decode("utf-8"))
 
     def encode_data(self, data: StructInstance) -> bytes:
@@ -120,7 +122,7 @@ class TTPServer(Server):
         port: int,
         callback: Callable[[str], str],
         encrypted: bool,
-        timeout: int = 5,
+        timeout: Union[int, float] = 5,
     ):
         protocol = TextTransferProtocol()
         if encrypted:
