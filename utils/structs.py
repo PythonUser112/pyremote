@@ -20,6 +20,7 @@ class Struct:
     _name: str = ""
 
     def __init__(self, **fields_with_values):
+        self._fields = deepcopy(self._fields)
         for field_name, field_value in fields_with_values.items():
             if field_name not in self._fields:
                 raise AttributeError(
@@ -33,7 +34,6 @@ class Struct:
                 raise TypeError(
                     f"Missing value for struct field '{field_name}'"
                 )
-            field_value[1] = deepcopy(field_value[1])
 
     def __init_subclass__(cls):
         cls._fields = {}
