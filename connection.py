@@ -12,6 +12,7 @@ Klassen:
 
 import abc  # Stellt Tools für abstrakte Klassen bereit
 import socket  # Stellt die Verbindung her
+import sys  # Wird für die Fehlerausgabe verwendet
 import threading  # Wird benötigt, um die Verbindung nebenher aufrecht zu erhalten
 import time
 from typing import Optional, Self, Union
@@ -179,7 +180,12 @@ class Server(abc.ABC):
             try:
                 self.main_thread.join()  # Wartet, bis die Hauptschleife beendet ist
             except KeyboardInterrupt:
-                pass
+                print(
+                    "\x1b[31mKeyboard interrupt noticed, "
+                    "but still shutting down\x1b[0m",
+                    flush=True,
+                    file=sys.stderr,
+                )
 
 
 class Client:
