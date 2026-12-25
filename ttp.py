@@ -12,7 +12,7 @@ Klassen:
 
 import base64
 from collections.abc import Callable
-from typing import Union
+from typing import Optional, Union
 
 import rsa
 
@@ -64,8 +64,15 @@ class SecureTextTransferProtocol(EncryptedProtocol):
     """Implementiert das SecureTextTransferProtocol, ein Protokoll zum
     verschlüsselten Versenden von Text"""
 
-    def __init__(self):
-        super().__init__(header=b"TTPSv1")
+    def __init__(
+        self,
+        header: bytes = b"TTPSv1",
+        signature_method: str = "SHA-512",
+        keys: Optional[tuple[rsa.PublicKey, rsa.PrivateKey]] = None,
+    ):
+        super().__init__(
+            header=header, signature_method=signature_method, keys=keys
+        )
 
     def end_connection(self) -> bytes:
         return b"TTPSv1 EXIT\x00"

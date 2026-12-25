@@ -30,7 +30,7 @@ class Protocol(abc.ABC):
     def clone_and_bind(self, address: tuple[str, int]) -> Self:
         """Wird aufgerufen, um einen Klon anzufertigen, aber zum Beispiel
         bei EncryptedProtocol kein neues Schlüsselpaar anzufertigen"""
-        return self
+        return type(self)()  # Erstellt ein neues Objekt
 
     @abc.abstractmethod
     def decode_data(self, data: bytes) -> ProtocolData:
