@@ -17,7 +17,7 @@ import threading  # Wird benötigt, um die Verbindung nebenher aufrecht zu erhal
 import time
 from typing import Optional, Self, Union
 
-from .utils import enforce_typing, Struct, StructInstance
+from .utils import enforce_typing, Struct
 
 
 class ProtocolData(Struct):
@@ -33,11 +33,11 @@ class Protocol(abc.ABC):
         return self
 
     @abc.abstractmethod
-    def decode_data(self, data: bytes) -> StructInstance:
+    def decode_data(self, data: bytes) -> ProtocolData:
         """Dekodiert empfangene Daten"""
 
     @abc.abstractmethod
-    def encode_data(self, data: StructInstance) -> bytes:
+    def encode_data(self, data: ProtocolData) -> bytes:
         """Kodiert zu sendende Daten"""
 
     @abc.abstractmethod
@@ -80,8 +80,8 @@ class Server(abc.ABC):
 
     @abc.abstractmethod
     def handle_data(
-        self, address: tuple[str, int], received: StructInstance
-    ) -> tuple[StructInstance, bool]:
+        self, address: tuple[str, int], received: ProtocolData
+    ) -> tuple[ProtocolData, bool]:
         """Verarbeitet empfangene Daten."""
 
     def _handle_connection(
@@ -224,7 +224,7 @@ class Client:
             )  # Empfängt 1024 Bytes an Daten
         return buffer
 
-    def send_data(self, data: StructInstance) -> StructInstance:
+    def send_data(self, data: ProtocolData) -> ProtocolData:
         """Sendet Protokolldaten"""
         raw_out = self.protocol.encode_data(data)
         raw_in = self.send_raw(raw_out)

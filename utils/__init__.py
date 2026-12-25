@@ -7,4 +7,4 @@ Created on Sun Dec 13 13:56:48 2026
 """
 
 from .typesafety import check_type, enforce_typing
-from .structs import Struct, StructInstance
+from .structs import Struct

@@ -18,7 +18,7 @@ import rsa
 
 from .connection import Client, Protocol, ProtocolData, Server
 from .encrypted import EncryptedProtocol
-from .utils import enforce_typing, StructInstance
+from .utils import enforce_typing
 
 
 class TextTransferProtocolText(ProtocolData):
@@ -43,14 +43,14 @@ class TextTransferProtocol(Protocol):
     """Implementiert das TextTransferProtocol, ein Protokoll zum Versenden von
     Klartext"""
 
-    def decode_data(self, data: bytes) -> StructInstance:
+    def decode_data(self, data: bytes) -> ProtocolData:
         if data == self.end_connection():
             return TextTransferProtocolConnectionEnd()
         if not data.startswith(b"TTPv1;"):
             return TextTransferProtocolInvalid()
         return TextTransferProtocolText(text=data[6:-1].decode("utf-8"))
 
-    def encode_data(self, data: StructInstance) -> bytes:
+    def encode_data(self, data: ProtocolData) -> bytes:
         return b"TTPv1;" + data.text.encode("utf-8") + b"\x00"
 
     def end_connection(self) -> bytes:
@@ -70,10 +70,10 @@ class SecureTextTransferProtocol(EncryptedProtocol):
     def end_connection(self) -> bytes:
         return b"TTPSv1 EXIT\x00"
 
-    def get_connection_end(self) -> StructInstance:
+    def get_connection_end(self) -> ProtocolData:
         return TextTransferProtocolConnectionEnd()
 
-    def get_invalid(self) -> StructInstance:
+    def get_invalid(self) -> ProtocolData:
         return TextTransferProtocolInvalid()
 
     def generate_handshake(self) -> bytes:
@@ -85,10 +85,10 @@ class SecureTextTransferProtocol(EncryptedProtocol):
     def is_handshake(self, data: bytes) -> bool:
         return data.startswith(b"TTPSv1 HANDSHAKE")
 
-    def is_handshake_struct(self, struct: StructInstance) -> bool:
-        return TextTransferProtocolHandshake.is_substruct(struct)
+    def is_handshake_struct(self, struct: ProtocolData) -> bool:
+        return TextTransferProtocolHandshake.is_instance(struct)
 
-    def process_handshake(self, data: bytes) -> StructInstance:
+    def process_handshake(self, data: bytes) -> ProtocolData:
         if b";" in data:
             key_bytes = data.split(b";", maxsplit=1)[
                 1
@@ -99,7 +99,7 @@ class SecureTextTransferProtocol(EncryptedProtocol):
             self.other_pubkey = key
         return TextTransferProtocolHandshake()
 
-    def generate_struct(self, data: bytes) -> StructInstance:
+    def generate_struct(self, data: bytes) -> ProtocolData:
         return TextTransferProtocolText(text=data.decode("utf-8"))
 
     def parse_struct(self, data: ProtocolData) -> bytes:
@@ -137,14 +137,14 @@ class TTPServer(Server):
     def handle_data(
         self,
         _address: tuple[str, int],
-        received: StructInstance,
-    ) -> tuple[StructInstance, bool]:
+        received: ProtocolData,
+    ) -> tuple[ProtocolData, bool]:
         """Bearbeitet einkommende Daten"""
-        if TextTransferProtocolConnectionEnd.is_substruct(received):
+        if TextTransferProtocolConnectionEnd.is_instance(received):
             return received, True
-        if TextTransferProtocolHandshake.is_substruct(received):
+        if TextTransferProtocolHandshake.is_instance(received):
             return TextTransferProtocolHandshake(), False
-        if TextTransferProtocolInvalid.is_substruct(received):
+        if TextTransferProtocolInvalid.is_instance(received):
             return received, True
         string = received.text
         return TextTransferProtocolText(text=self.callback(string)), False
@@ -180,9 +180,9 @@ class TTPClient(Client):
     def send(self, text: str) -> str:
         """Sendet Text zum Server"""
         received = self.send_data(TextTransferProtocolText(text=text))
-        if TextTransferProtocolText.is_substruct(received):
+        if TextTransferProtocolText.is_instance(received):
             return received.text
-        if TextTransferProtocolConnectionEnd.is_substruct(received):
+        if TextTransferProtocolConnectionEnd.is_instance(received):
             self.connection.close()  # Beendet die Verbindung
             self.connection_alive = False
             return ""

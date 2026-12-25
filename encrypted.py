@@ -12,8 +12,8 @@ import abc  # Tools für abstrakte Klassen
 import base64  # Hilft, Binärdaten als Text zu versenden
 import rsa  # Hilft beim Verschlüsseln und Signieren der Daten
 
-from .connection import Protocol
-from .utils import enforce_typing, StructInstance
+from .connection import Protocol, ProtocolData
+from .utils import enforce_typing
 
 
 class EncryptedProtocol(Protocol):
@@ -35,7 +35,7 @@ class EncryptedProtocol(Protocol):
         self.header = header
         self.signature_method = signature_method
 
-    def encode_data(self, data: StructInstance) -> bytes:
+    def encode_data(self, data: ProtocolData) -> bytes:
         """Verschlüsselt und signiert zu übertragende Daten"""
         if self.is_handshake_struct(data):
             return self.generate_handshake() + b"\x00"
@@ -59,7 +59,7 @@ class EncryptedProtocol(Protocol):
         """Schaut, ob die Daten auf ein Nullbyte enden"""
         return data.endswith(b"\00")
 
-    def decode_data(self, data: bytes) -> StructInstance:
+    def decode_data(self, data: bytes) -> ProtocolData:
         """Entschlüsselt Nachrichten und prüft deren Signatur"""
         data = data[:-1]  # Ignoriert das Nullbyte
         if self.is_handshake(data):
@@ -88,11 +88,11 @@ class EncryptedProtocol(Protocol):
 
     # Generische Werte
     @abc.abstractmethod
-    def get_connection_end(self) -> StructInstance:
+    def get_connection_end(self) -> ProtocolData:
         """Liefert einen Wert für beendete Verbindungen"""
 
     @abc.abstractmethod
-    def get_invalid(self) -> StructInstance:
+    def get_invalid(self) -> ProtocolData:
         """Liefert einen Wert für falsche Daten"""
 
     # Handshake
@@ -105,18 +105,18 @@ class EncryptedProtocol(Protocol):
         """Gibt zurück, ob ein Handshake vorliegt"""
 
     @abc.abstractmethod
-    def is_handshake_struct(self, struct: StructInstance) -> bool:
+    def is_handshake_struct(self, struct: ProtocolData) -> bool:
         """Gibt zurück, ob ein Struct ein Handshake bewirkt"""
 
     @abc.abstractmethod
-    def process_handshake(self, data: bytes) -> StructInstance:
+    def process_handshake(self, data: bytes) -> ProtocolData:
         """Bearbeitet einen Handshake"""
 
     # Zu verschickende Daten
     @abc.abstractmethod
-    def generate_struct(self, data: bytes) -> StructInstance:
+    def generate_struct(self, data: bytes) -> ProtocolData:
         """Liest Bytedaten und generiert daraus ein Struct"""
 
     @abc.abstractmethod
-    def parse_struct(self, data: StructInstance) -> bytes:
+    def parse_struct(self, data: ProtocolData) -> bytes:
         """Parst ein Struct und liefert die Daten"""
