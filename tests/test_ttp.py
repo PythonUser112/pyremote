@@ -58,3 +58,4 @@ def test(encrypted: bool):
 
 
 test(False)
+test(True)
