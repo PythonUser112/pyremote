@@ -87,6 +87,7 @@ class Server(abc.ABC):
     def _handle_connection(
         self, address: tuple[str, int], connection: socket.socket
     ):
+        connection.settimeout(self.timeout)
         proto = self.protocol.clone_and_bind(address)
         with connection:
             connection.sendall(b"OK\x00")
@@ -98,15 +99,19 @@ class Server(abc.ABC):
                             1024
                         )  # Empfängt 1024 Bytes an Daten
                         if not data:  # Die Verbindung wurde geschlossen
+                            connection.setblocking(True)
+                            connection.close()
                             return
                         buffer += data
                 except TimeoutError:
                     connection.sendall(
                         proto.end_connection()
                     )  # Der Client hat sich wohl aufgehangen
+                    connection.setblocking(True)
                     connection.close()
                     return
                 if buffer == proto.end_connection():
+                    connection.setblocking(True)
                     connection.close()
                     return
                 protocol_data = proto.decode_data(buffer)
@@ -119,7 +124,7 @@ class Server(abc.ABC):
                 buffer = proto.encode_data(to_send)
                 connection.sendall(buffer)
             connection.sendall(proto.end_connection())
-            connection.setblocking(False)
+            connection.setblocking(True)
             connection.close()
 
     def _mainloop(self):

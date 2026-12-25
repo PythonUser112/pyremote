@@ -10,6 +10,8 @@ Klassen:
 
 import abc  # Tools für abstrakte Klassen
 import base64  # Hilft, Binärdaten als Text zu versenden
+from typing import Optional, Self
+
 import rsa  # Hilft beim Verschlüsseln und Signieren der Daten
 
 from .connection import Protocol, ProtocolData
@@ -27,11 +29,30 @@ class EncryptedProtocol(Protocol):
         "SHA-512"  # Standardhashmethode, benötigt für Signaturen
     )
 
+    def clone_and_bind(self, address: tuple[str, int]) -> Self:
+        """Klont die Protokollklasse, damit other_pubkey getrennt ist, ohne
+        dass neue Schlüssel erstellt werden"""
+        return type(self)(
+            header=self.header,
+            signature_method=self.signature_method,
+            keys=(self.pubkey, self.privkey),
+        )
+
     @enforce_typing
-    def __init__(self, *, header: bytes, signature_method: str = "SHA-512"):
+    def __init__(
+        self,
+        *,
+        header: bytes,
+        signature_method: str = "SHA-512",
+        keys: Optional[tuple[rsa.PublicKey, rsa.PrivateKey]] = None
+    ):
         if not isinstance(header, bytes):
             raise ValueError("Can't use '{header}' as header, expected bytes")
-        self.pubkey, self.privkey = rsa.newkeys(2048)
+        if keys:
+            self.pubkey = keys[0]
+            self.privkey = keys[1]
+        else:
+            self.pubkey, self.privkey = rsa.newkeys(2048)
         self.header = header
         self.signature_method = signature_method
 
