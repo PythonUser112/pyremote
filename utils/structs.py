@@ -8,10 +8,11 @@ aber einen Laufzeit-Typcheck nutzen.
 from copy import deepcopy
 from typing import Any, Union, get_args
 
+from .serialize import Serializable, serialize, deserialize
 from .typesafety import check_type
 
 
-class Struct:
+class Struct(Serializable):
     """Klasse für strukturierte Daten"""
 
     __slots__ = ()  # Optimiert den Speicherverbrauch
@@ -36,6 +37,7 @@ class Struct:
                 )
 
     def __init_subclass__(cls):
+        super().__init_subclass__()
         cls._fields = {}
         for field, field_type in cls.__annotations__.items():
             cls._fields[field] = [field_type]
@@ -99,6 +101,12 @@ class Struct:
             ):
                 return False
         return True
+
+    def serialize(self) -> bytes:
+        return serialize(self._fields)
+
+    def deserialize(self, data: bytes) -> "Struct":
+        return type(self)(**deserialize(data))  # Deserialisiert die Felder
 
     def get_name(self):
         """Gibt den Namen des Structs zurück"""
