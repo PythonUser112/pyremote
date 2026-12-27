@@ -8,7 +8,6 @@ import random
 
 from pyremote.connection import ProtocolData
 from pyremote.encrypted import EncryptedProtocol
-from pyremote.utils import StructInstance
 
 
 class ProtocolValue(ProtocolData):
@@ -27,12 +26,12 @@ class MockServerProtocol(EncryptedProtocol):
         """Wird hier zwar nicht gebraucht, ist aber notwendig wegen der abstrakten Klasse"""
         return b""
 
-    def get_connection_end(self) -> StructInstance:
+    def get_connection_end(self) -> ProtocolValue:
         return ProtocolValue(
             value="end"
         )  # Sicher nicht die best practice, aber für den Test reichts
 
-    def get_invalid(self) -> StructInstance:
+    def get_invalid(self) -> ProtocolValue:
         return ProtocolValue(
             value="invalid"
         )  # Sicher nicht die best practice, aber für den Test reichts
@@ -45,15 +44,15 @@ class MockServerProtocol(EncryptedProtocol):
         """Wird hier zwar nicht gebraucht, ist aber notwendig wegen der abstrakten Klasse"""
         return False
 
-    def is_handshake_struct(self, _struct: StructInstance) -> bool:
+    def is_handshake_struct(self, _struct: ProtocolValue) -> bool:
         """Wird hier zwar nicht gebraucht, ist aber notwendig wegen der abstrakten Klasse"""
         return False
 
-    def process_handshake(self, _data: bytes) -> StructInstance:
+    def process_handshake(self, _data: bytes) -> ProtocolValue:
         """Wird hier zwar nicht gebraucht, ist aber notwendig wegen der abstrakten Klasse"""
         return ProtocolValue(value="Handshake")
 
-    def generate_struct(self, data: bytes) -> StructInstance:
+    def generate_struct(self, data: bytes) -> ProtocolValue:
         return ProtocolValue(value=data.decode("utf-8"))
 
     def parse_struct(self, data: ProtocolValue) -> bytes:

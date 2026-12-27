@@ -58,7 +58,7 @@ class Server(abc.ABC):
     is_open: bool
     host: str
     port: int
-    timeout: int
+    timeout:  Union[int, float]
     protocol: Protocol
 
     #  Das "*" macht, dass man Parameter benennen muss
