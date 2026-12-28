@@ -59,7 +59,7 @@ class Server(abc.ABC):
     is_open: bool
     host: str
     port: int
-    timeout:  Union[int, float]
+    timeout: Union[int, float]
     protocol: Protocol
 
     #  Das "*" macht, dass man Parameter benennen muss
@@ -96,6 +96,7 @@ class Server(abc.ABC):
         def release_semaphor():
             if self.worker_count:
                 self.worker_count.release()
+
         connection.settimeout(self.timeout)
         proto = self.protocol.clone_and_bind(address)
         with connection:
@@ -104,9 +105,7 @@ class Server(abc.ABC):
                 buffer = b""
                 try:
                     while not proto.is_transfer_completed(buffer):
-                        data = connection.recv(
-                            1024
-                        )
+                        data = connection.recv(1024)
                         if not data:  # Die Verbindung wurde geschlossen
                             connection.setblocking(True)
                             connection.close()
@@ -164,9 +163,7 @@ class Server(abc.ABC):
                 try:
                     if self.worker_count:
                         self.worker_count.acquire()
-                    con, addr = (
-                        main_socket.accept()
-                    )
+                    con, addr = main_socket.accept()
                     thread = threading.Thread(
                         target=self._handle_connection, args=(addr, con)
                     )
@@ -174,9 +171,7 @@ class Server(abc.ABC):
                     thread.start()
                 except TimeoutError:
                     pass
-            main_socket.setblocking(
-                True
-            )
+            main_socket.setblocking(True)
             main_socket.close()
             for thread in threads:
                 if thread.is_alive():

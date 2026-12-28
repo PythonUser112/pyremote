@@ -48,10 +48,14 @@ class TextTransferProtocol(Protocol):
             return TextTransferProtocolConnectionEnd()
         if not data.startswith(b"TTPv1;"):
             return TextTransferProtocolInvalid()
-        return TextTransferProtocolText(text=base64.b64decode(data[6:-1]).decode("utf-8"))
+        return TextTransferProtocolText(
+            text=base64.b64decode(data[6:-1]).decode("utf-8")
+        )
 
     def encode_data(self, data: ProtocolData) -> bytes:
-        return b"TTPv1;" + base64.b64encode(data.text.encode("utf-8")) + b"\x00"
+        return (
+            b"TTPv1;" + base64.b64encode(data.text.encode("utf-8")) + b"\x00"
+        )
 
     def end_connection(self) -> bytes:
         return b"TTPv1 END\x00"
@@ -139,7 +143,7 @@ class TTPServer(Server):
             port=port,
             protocol=protocol,
             timeout=timeout,
-            max_workers = max_workers
+            max_workers=max_workers,
         )
         self.callback = callback
 

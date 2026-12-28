@@ -59,12 +59,8 @@ class EncryptedProtocol(Protocol):
         if self.is_handshake_struct(data):
             return self.generate_handshake() + b"\x00"
         to_encrypt = self.parse_struct(data)
-        encrypted = rsa.encrypt(
-            to_encrypt, self.other_pubkey
-        )
-        signature = rsa.sign(
-            to_encrypt, self.privkey, self.signature_method
-        )
+        encrypted = rsa.encrypt(to_encrypt, self.other_pubkey)
+        signature = rsa.sign(to_encrypt, self.privkey, self.signature_method)
         return (
             self.header
             + b";"
