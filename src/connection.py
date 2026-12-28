@@ -232,7 +232,7 @@ class Client:
 
     @enforce_typing
     def __init__(
-        self, host: str, port: int, protocol: Protocol, timeout: int = -1
+        self, host: str, port: int, protocol: Protocol, timeout: int = 1
     ):
         self.timeout = timeout
         self.protocol = protocol
