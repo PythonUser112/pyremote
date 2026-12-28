@@ -149,12 +149,7 @@ class Server(abc.ABC):
         main_socket.settimeout(self.timeout)
         threads = []
         with main_socket:  # Stellt sicher, dass der socket geschlossen wird
-            if threads:
-                index = len(threads) - 1  # Entfernt abgelaufene Threads
-                while index:
-                    if not threads[index].is_alive():
-                        del threads[index]
-                    index -= 1
+
             try:
                 main_socket.bind(
                     (self.host, self.port)
@@ -166,6 +161,12 @@ class Server(abc.ABC):
                 return
             main_socket.listen(1)
             while self.is_open:
+                if threads:
+                    index = len(threads) - 1  # Entfernt abgelaufene Threads
+                    while index >= 0:
+                        if not threads[index].is_alive():
+                            del threads[index]
+                        index -= 1
                 if self.worker_count is not None:
                     if not self.worker_count.acquire(
                         timeout=self.timeout
