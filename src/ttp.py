@@ -129,6 +129,7 @@ class TTPServer(Server):
         callback: Callable[[str], str],
         encrypted: bool,
         timeout: Union[int, float] = 5,
+        max_workers: int = -1,
     ):
         protocol = TextTransferProtocol()
         if encrypted:
@@ -138,6 +139,7 @@ class TTPServer(Server):
             port=port,
             protocol=protocol,
             timeout=timeout,
+            max_workers = max_workers
         )
         self.callback = callback
 

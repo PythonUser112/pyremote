@@ -53,6 +53,7 @@ class Server(abc.ABC):
     """Basisklasse für einen Server"""
 
     main_thread: threading.Thread
+    worker_count: Optional[threading.Semaphore]
     binding_exception: Optional[Exception]
     binding_complete: bool
     is_open: bool
@@ -71,12 +72,17 @@ class Server(abc.ABC):
         port: int,
         protocol: Protocol,
         timeout: Union[int, float] = 1,
+        max_workers: int = -1,
     ):
         self.is_open = False
         self.host = host
         self.port = port
         self.timeout = timeout
         self.protocol = protocol
+        if max_workers > 0:
+            self.worker_count = threading.Semaphore(value=max_workers)
+        else:
+            self.worker_count = None
 
     @abc.abstractmethod
     def handle_data(
@@ -87,6 +93,9 @@ class Server(abc.ABC):
     def _handle_connection(
         self, address: tuple[str, int], connection: socket.socket
     ):
+        def release_semaphor():
+            if self.worker_count:
+                self.worker_count.release()
         connection.settimeout(self.timeout)
         proto = self.protocol.clone_and_bind(address)
         with connection:
@@ -101,6 +110,7 @@ class Server(abc.ABC):
                         if not data:  # Die Verbindung wurde geschlossen
                             connection.setblocking(True)
                             connection.close()
+                            release_semaphor()
                             return
                         buffer += data
                 except TimeoutError:
@@ -109,10 +119,12 @@ class Server(abc.ABC):
                     )  # Der Client hat sich wohl aufgehangen
                     connection.setblocking(True)
                     connection.close()
+                    release_semaphor()
                     return
                 if buffer == proto.end_connection():
                     connection.setblocking(True)
                     connection.close()
+                    release_semaphor()
                     return
                 protocol_data = proto.decode_data(buffer)
                 to_send, quit_connection = self.handle_data(
@@ -120,12 +132,14 @@ class Server(abc.ABC):
                 )
                 if quit_connection:
                     connection.sendall(proto.end_connection())
+                    release_semaphor()
                     return
                 buffer = proto.encode_data(to_send)
                 connection.sendall(buffer)
             connection.sendall(proto.end_connection())
             connection.setblocking(True)
             connection.close()
+            release_semaphor()
 
     def _mainloop(self):
         main_socket = socket.socket(
@@ -145,11 +159,13 @@ class Server(abc.ABC):
                 self.binding_exception = e
                 self.binding_complete = True
                 return
-            # Akzeptiert höchstens eine wartende Verbindung ,bevor der
+            # Akzeptiert höchstens eine wartende Verbindung, bevor der
             # Verbindungsaufbau scheitert.
             main_socket.listen(1)
             while self.is_open:
                 try:
+                    if self.worker_count:
+                        self.worker_count.acquire()
                     con, addr = (
                         main_socket.accept()
                     )  # Nimmt eine Verbindung an
@@ -165,7 +181,8 @@ class Server(abc.ABC):
             )  # Das Programm wartet, bis der Client geschlossen ist
             main_socket.close()
             for thread in threads:
-                thread.join()
+                if thread.is_alive():
+                    thread.join()
 
     def __enter__(self):
         if self.is_open:

@@ -51,7 +51,7 @@ def callback(data: str) -> str:
     return data[::-1]
 
 
-def test(encrypted: bool):
+def test(encrypted: bool, max_workers: int):
     print("Testing, encryption:", encrypted)
     print("SERVER launching")
     server = TTPServer(
@@ -60,6 +60,7 @@ def test(encrypted: bool):
         callback=callback,
         timeout=5,
         encrypted=encrypted,
+        max_workers=max_workers,
     )
     print("SERVER running")
     with server:
@@ -74,5 +75,5 @@ def test(encrypted: bool):
 
 
 if __name__ == "__main__":
-    test(False)
-    test(True)
+    test(False, 1)
+    test(True, 2)

@@ -415,12 +415,12 @@ def enforce_typing[Args, Return](
     @wraps(
         function
     )  # Lässt die neue Funktion "wrapper" wie die alte Funktion wirken
-    def wrapper(*args, **kvargs) -> Return:
+    def wrapper(*args, **kwargs) -> Return:
         nonlocal function, parameters  # Macht "function" und "parameter" auch hier verfügbar
         args_iter = iter(args)
         iter_finished = False
         function_name = function.__name__
-        kvargs_copy = kvargs.copy()
+        kwargs_copy = kwargs.copy()
         min_positional = 0
         max_positional = 0
         for index, parameter in enumerate(parameters):
@@ -438,7 +438,7 @@ def enforce_typing[Args, Return](
                 except (
                     StopIteration
                 ):  # Der Parameter ist nicht übergeben worden
-                    if parameter.name in kvargs:
+                    if parameter.name in kwargs:
                         raise TypeError(
                             f"{function_name}() got some positional-only"
                             f" arguments passed as keyword arguments: '{parameter.name}"
@@ -449,9 +449,9 @@ def enforce_typing[Args, Return](
                     )
             elif kind == inspect.Parameter.POSITIONAL_OR_KEYWORD:
                 max_positional += 1
-                if parameter.name in kvargs:
-                    param_value = kvargs[parameter.name]
-                    del kvargs_copy[parameter.name]
+                if parameter.name in kwargs:
+                    param_value = kwargs[parameter.name]
+                    del kwargs_copy[parameter.name]
                     try:
                         next(args_iter)
                         raise TypeError(
@@ -486,7 +486,7 @@ def enforce_typing[Args, Return](
                         )
                     except StopIteration:
                         iter_finished = True
-                if not parameter.name in kvargs:
+                if not parameter.name in kwargs:
                     if parameter.default != parameter.empty:
                         param_value = parameter.default
                     else:
@@ -495,11 +495,11 @@ def enforce_typing[Args, Return](
                             f" argument: '{parameter.name}'"
                         )
                 else:
-                    param_value = kvargs[parameter.name]
-                    del kvargs_copy[parameter.name]
+                    param_value = kwargs[parameter.name]
+                    del kwargs_copy[parameter.name]
             elif kind == inspect.Parameter.VAR_KEYWORD:
-                param_value = kvargs_copy
-                kvargs_copy = {}
+                param_value = kwargs_copy
+                kwargs_copy = {}
             param_type = parameter.annotation
             if param_type != parameter.empty:
                 if not check_type(param_value, param_type):
@@ -507,8 +507,8 @@ def enforce_typing[Args, Return](
                         f"{function_name}() expected argument '{parameter.name}'"
                         f" with type '{param_type}', but got '{type(param_value)}'"
                     )
-        if kvargs_copy:
-            arg = kvargs_copy.keys()[
+        if kwargs_copy:
+            arg = list(kwargs_copy.keys())[
                 0
             ]  # Holt sich den ersten zusätzlichen Wert
             raise TypeError(
@@ -523,6 +523,6 @@ def enforce_typing[Args, Return](
                 )
             except StopIteration:
                 pass
-        return function(*args, **kvargs)
+        return function(*args, **kwargs)
 
     return wrapper
