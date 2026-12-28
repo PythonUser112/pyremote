@@ -8,11 +8,11 @@ Klassen:
     - EncryptedProtocol
 """
 
-import abc  # Tools für abstrakte Klassen
-import base64  # Hilft, Binärdaten als Text zu versenden
+import abc
+import base64
 from typing import Optional, Self
 
-import rsa  # Hilft beim Verschlüsseln und Signieren der Daten
+import rsa
 
 from .connection import Protocol, ProtocolData
 from .utils import enforce_typing
@@ -25,9 +25,7 @@ class EncryptedProtocol(Protocol):
     privkey: rsa.PrivateKey
     other_pubkey: rsa.PublicKey
     header: bytes
-    signature_method: str = (
-        "SHA-512"  # Standardhashmethode, benötigt für Signaturen
-    )
+    signature_method: str
 
     def clone_and_bind(self, address: tuple[str, int]) -> Self:
         """Klont die Protokollklasse, damit other_pubkey getrennt ist, ohne
@@ -63,10 +61,10 @@ class EncryptedProtocol(Protocol):
         to_encrypt = self.parse_struct(data)
         encrypted = rsa.encrypt(
             to_encrypt, self.other_pubkey
-        )  # Verschlüsselt die Daten
+        )
         signature = rsa.sign(
             to_encrypt, self.privkey, self.signature_method
-        )  # Signiert die Daten
+        )
         return (
             self.header
             + b";"
@@ -98,7 +96,7 @@ class EncryptedProtocol(Protocol):
                 if method != self.signature_method:
                     return self.get_invalid()
             except (rsa.VerificationError, rsa.DecryptionError):
-                # The message is invalid!
+                # Ungültige Nachricht
                 return self.get_invalid()
         except TypeError:
             return self.get_invalid()

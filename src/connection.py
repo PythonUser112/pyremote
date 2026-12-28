@@ -10,10 +10,10 @@ Klassen:
     - Client: Basisklasse für Clientobjekte
 """
 
-import abc  # Stellt Tools für abstrakte Klassen bereit
-import socket  # Stellt die Verbindung her
-import sys  # Wird für die Fehlerausgabe verwendet
-import threading  # Wird benötigt, um die Verbindung nebenher aufrecht zu erhalten
+import abc
+import socket
+import sys
+import threading
 import time
 from typing import Optional, Self, Union
 
@@ -63,7 +63,7 @@ class Server(abc.ABC):
     protocol: Protocol
 
     #  Das "*" macht, dass man Parameter benennen muss
-    @enforce_typing  # Sorgt dafür, dass die Typen stimmen müssen
+    @enforce_typing
     def __init__(
         self,
         /,
@@ -101,12 +101,12 @@ class Server(abc.ABC):
         with connection:
             connection.sendall(b"OK\x00")
             while self.is_open:
-                buffer = b""  # Definiert einen Zwischenspeicher
+                buffer = b""
                 try:
                     while not proto.is_transfer_completed(buffer):
                         data = connection.recv(
                             1024
-                        )  # Empfängt 1024 Bytes an Daten
+                        )
                         if not data:  # Die Verbindung wurde geschlossen
                             connection.setblocking(True)
                             connection.close()
@@ -159,8 +159,6 @@ class Server(abc.ABC):
                 self.binding_exception = e
                 self.binding_complete = True
                 return
-            # Akzeptiert höchstens eine wartende Verbindung, bevor der
-            # Verbindungsaufbau scheitert.
             main_socket.listen(1)
             while self.is_open:
                 try:
@@ -168,7 +166,7 @@ class Server(abc.ABC):
                         self.worker_count.acquire()
                     con, addr = (
                         main_socket.accept()
-                    )  # Nimmt eine Verbindung an
+                    )
                     thread = threading.Thread(
                         target=self._handle_connection, args=(addr, con)
                     )
@@ -178,7 +176,7 @@ class Server(abc.ABC):
                     pass
             main_socket.setblocking(
                 True
-            )  # Das Programm wartet, bis der Client geschlossen ist
+            )
             main_socket.close()
             for thread in threads:
                 if thread.is_alive():
@@ -190,11 +188,10 @@ class Server(abc.ABC):
         self.is_open = True
         self.binding_complete = False
         self.binding_exception = None
-        # Lässt die Hauptscheife nebenläufig ablaufen
         self.main_thread = threading.Thread(target=self._mainloop)
         self.main_thread.start()
         while not self.binding_complete:
-            time.sleep(0.01)  # Wartet, bis der Thread hochgefahren ist
+            time.sleep(0.01)
         if self.binding_exception:
             raise self.binding_exception
         return self
@@ -203,7 +200,7 @@ class Server(abc.ABC):
         self.is_open = False
         while self.main_thread.is_alive():
             try:
-                self.main_thread.join()  # Wartet, bis die Hauptschleife beendet ist
+                self.main_thread.join()
             except KeyboardInterrupt:
                 print(
                     "\x1b[31mKeyboard interrupt noticed, "
@@ -242,9 +239,9 @@ class Client:
     def send_raw(self, data: bytes) -> bytes:
         """Sendet Rohdaten"""
         self.connection.sendall(data)
-        buffer = b""  # Definiert einen Zwischenspeicher
+        buffer = b""
         while not self.protocol.is_transfer_completed(buffer):
-            data = self.connection.recv(1024)  # Empfängt 1024 Bytes an Daten
+            data = self.connection.recv(1024)
             if not data:
                 raise ConnectionAbortedError
             buffer += data
@@ -261,8 +258,8 @@ class Client:
 
     def __enter__(self):
         self.connection = socket.socket(
-            family=socket.AF_INET,  # Benutzt IPv4
-            type=socket.SOCK_STREAM,  # Benutzt TCP, ein verlustfreies Übertragungsprotokoll
+            family=socket.AF_INET,
+            type=socket.SOCK_STREAM,
         )
         self.connection.settimeout(self.timeout)
         self.connection.connect((self.host, self.port))

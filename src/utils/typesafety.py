@@ -6,7 +6,7 @@ Tools zum Überprüfen von Typen
 
 from sys import version_info
 
-MINPYVER = (3, 12, 0)  # Legt fest, welche Python-Version benutzt werden muss
+MINPYVER = (3, 12, 0)
 
 if version_info < MINPYVER:  # Verhindert Kompabilitätsprobleme
     raise ImportError(
