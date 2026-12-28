@@ -6,6 +6,7 @@ Test der TextTransferProtocol-Klassen mit mehreren gleichzeitigen Verbindungen
 
 import random
 from threading import Thread
+import time
 
 from pyremote.ttp import TTPServer, TTPClient
 
@@ -58,12 +59,13 @@ def test(encrypted: bool, max_workers: int):
         host="127.0.0.1",
         port=PORT,
         callback=callback,
-        timeout=5,
+        timeout=1,
         encrypted=encrypted,
         max_workers=max_workers,
     )
     print("SERVER running")
     with server:
+        time.sleep(2)
         thread1 = ClientThread(encrypted)
         thread2 = ClientThread(encrypted)
         thread1.start()

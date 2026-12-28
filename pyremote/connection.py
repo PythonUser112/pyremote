@@ -90,13 +90,9 @@ class Server(abc.ABC):
     ) -> tuple[ProtocolData, bool]:
         """Verarbeitet empfangene Daten."""
 
-    def _handle_connection(
+    def _handle_connection_impl(
         self, address: tuple[str, int], connection: socket.socket
     ):
-        def release_semaphor():
-            if self.worker_count:
-                self.worker_count.release()
-
         connection.settimeout(self.timeout)
         proto = self.protocol.clone_and_bind(address)
         with connection:
@@ -109,7 +105,6 @@ class Server(abc.ABC):
                         if not data:  # Die Verbindung wurde geschlossen
                             connection.setblocking(True)
                             connection.close()
-                            release_semaphor()
                             return
                         buffer += data
                 except TimeoutError:
@@ -118,12 +113,10 @@ class Server(abc.ABC):
                     )  # Der Client hat sich wohl aufgehangen
                     connection.setblocking(True)
                     connection.close()
-                    release_semaphor()
                     return
                 if buffer == proto.end_connection():
                     connection.setblocking(True)
                     connection.close()
-                    release_semaphor()
                     return
                 protocol_data = proto.decode_data(buffer)
                 to_send, quit_connection = self.handle_data(
@@ -131,14 +124,21 @@ class Server(abc.ABC):
                 )
                 if quit_connection:
                     connection.sendall(proto.end_connection())
-                    release_semaphor()
                     return
                 buffer = proto.encode_data(to_send)
                 connection.sendall(buffer)
             connection.sendall(proto.end_connection())
             connection.setblocking(True)
             connection.close()
-            release_semaphor()
+
+    def _handle_connection(
+        self, address: tuple[str, int], connection: socket.socket
+    ):
+        try:
+            self._handle_connection_impl(address, connection)
+        finally:
+            if self.worker_count is not None:
+                self.worker_count.release()
 
     def _mainloop(self):
         main_socket = socket.socket(
@@ -149,6 +149,12 @@ class Server(abc.ABC):
         main_socket.settimeout(self.timeout)
         threads = []
         with main_socket:  # Stellt sicher, dass der socket geschlossen wird
+            if threads:
+                index = len(threads) - 1  # Entfernt abgelaufene Threads
+                while index:
+                    if not threads[index].is_alive():
+                        del threads[index]
+                    index -= 1
             try:
                 main_socket.bind(
                     (self.host, self.port)
@@ -160,9 +166,12 @@ class Server(abc.ABC):
                 return
             main_socket.listen(1)
             while self.is_open:
+                if self.worker_count is not None:
+                    if not self.worker_count.acquire(
+                        timeout=self.timeout
+                    ):  # Zu viele Threads
+                        continue
                 try:
-                    if self.worker_count:
-                        self.worker_count.acquire()
                     con, addr = main_socket.accept()
                     thread = threading.Thread(
                         target=self._handle_connection, args=(addr, con)
@@ -170,7 +179,8 @@ class Server(abc.ABC):
                     threads.append(thread)
                     thread.start()
                 except TimeoutError:
-                    pass
+                    if self.worker_count is not None:
+                        self.worker_count.release()
             main_socket.setblocking(True)
             main_socket.close()
             for thread in threads:
