@@ -1,6 +1,2 @@
 __pycache__
-__pycache__/*
-pyremote/pyremote.egg_info
-pyremote/pyremote.egg_info/*
-pyremote.egg_info
-pyremote.egg_info/*
+pyremote.egg-info
