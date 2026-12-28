@@ -85,6 +85,9 @@ class Struct(Serializable):
             and other.get_fields() == self._fields
         )
 
+    def __ne__(self, other: Union["Struct", Any]):
+        return not self.__eq__(other)
+
     @classmethod
     def is_instance(cls, instance: Union[object, "Struct"]) -> bool:
         """Gibt zurück, ob instance eine Instanz dieser Structklasse ist"""

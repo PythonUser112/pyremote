@@ -15,6 +15,7 @@ license = "GPL-3.0-or-later"
 license-files = ["LICEN[CS]E*"]
 dependencies = [
     "rsa==4.9.1",
+    "pycryptodome==4.8.1",
     'importlib-metadata; python_version<"3.10"',
 ]
 

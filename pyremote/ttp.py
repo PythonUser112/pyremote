@@ -3,6 +3,7 @@
 
 """
 Klasse, um Texte verschlüsselt zu übertragen
+TTP ist langsamer als ein spezialisiertes Protokoll
 
 Klassen:
     - TextTransferProtocol
@@ -18,7 +19,7 @@ import rsa
 
 from .connection import Client, Protocol, ProtocolData, Server
 from .encrypted import EncryptedProtocol
-from .utils import enforce_typing
+from .utils.typesafety import enforce_typing
 
 
 class TextTransferProtocolText(ProtocolData):

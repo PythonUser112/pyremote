@@ -17,8 +17,8 @@ import threading
 import time
 from typing import Optional, Self, Union
 
-from .utils import enforce_typing, Struct
-
+from .utils.structs import Struct
+from .utils.typesafety import enforce_typing
 
 class ProtocolData(Struct):
     """Wrapperklasse für Protokolldaten"""
@@ -53,6 +53,7 @@ class Server(abc.ABC):
     """Basisklasse für einen Server"""
 
     main_thread: threading.Thread
+    max_workers: int
     worker_count: Optional[threading.Semaphore]
     binding_exception: Optional[Exception]
     binding_complete: bool
@@ -79,10 +80,7 @@ class Server(abc.ABC):
         self.port = port
         self.timeout = timeout
         self.protocol = protocol
-        if max_workers > 0:
-            self.worker_count = threading.Semaphore(value=max_workers)
-        else:
-            self.worker_count = None
+        self.max_workers = max_workers
 
     @abc.abstractmethod
     def handle_data(
@@ -194,6 +192,10 @@ class Server(abc.ABC):
         self.is_open = True
         self.binding_complete = False
         self.binding_exception = None
+        if self.max_workers > 0:
+            self.worker_count = threading.Semaphore(value=self.max_workers)
+        else:
+            self.worker_count = None
         self.main_thread = threading.Thread(target=self._mainloop)
         self.main_thread.start()
         while not self.binding_complete:

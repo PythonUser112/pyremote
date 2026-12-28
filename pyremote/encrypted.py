@@ -12,10 +12,16 @@ import abc
 import base64
 from typing import Optional, Self
 
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad, unpad
+from Crypto.Random import get_random_bytes
+
 import rsa
 
 from .connection import Protocol, ProtocolData
-from .utils import enforce_typing
+from .utils.typesafety import enforce_typing
+
+# TODO: Hybride Verschlüsselung einsetzen
 
 
 class EncryptedProtocol(Protocol):
@@ -58,13 +64,22 @@ class EncryptedProtocol(Protocol):
         """Verschlüsselt und signiert zu übertragende Daten"""
         if self.is_handshake_struct(data):
             return self.generate_handshake() + b"\x00"
+        key = get_random_bytes(32)
+        # 32 Bytes = 256 Bits
         to_encrypt = self.parse_struct(data)
-        encrypted = rsa.encrypt(to_encrypt, self.other_pubkey)
-        signature = rsa.sign(to_encrypt, self.privkey, self.signature_method)
+        cipher = AES.new(key, AES.MODE_CBC)
+        initvector = cipher.iv
+        encrypted_data = cipher.encrypt(pad(to_encrypt, AES.block_size))
+        encrypted_key = rsa.encrypt(key + initvector, self.other_pubkey)
+        signature = rsa.sign(
+            to_encrypt + key + initvector, self.privkey, self.signature_method
+        )
         return (
             self.header
             + b";"
-            + base64.b64encode(encrypted)
+            + base64.b64encode(encrypted_key)
+            + b";"
+            + base64.b64encode(encrypted_data)
             + b";"
             + base64.b64encode(signature)
             + b"\x00"
@@ -82,13 +97,28 @@ class EncryptedProtocol(Protocol):
         data = data.split(b";")
         if not data[0] == self.header:
             return self.get_invalid()
+        if not len(data) == 4:
+            return self.get_invalid()
         try:
-            encrypted = base64.b64decode(data[1])
-            signature = base64.b64decode(data[2])
+            encrypted_key = base64.b64decode(data[1])
+            encrypted_data = base64.b64decode(data[2])
+            signature = base64.b64decode(data[3])
             try:
-                decrypted = rsa.decrypt(encrypted, self.privkey)
-                self.early_data_hook(decrypted)
-                method = rsa.verify(decrypted, signature, self.other_pubkey)
+                decrypted_key = rsa.decrypt(encrypted_key, self.privkey)
+                if not len(decrypted_key) == 48:
+                    return self.get_invalid()
+                aeskey = decrypted_key[:32]
+                initvector = decrypted_key[32:]
+                cipher = AES.new(aeskey, AES.MODE_CBC, initvector)
+                decrypted_data = unpad(
+                    cipher.decrypt(encrypted_data), AES.block_size
+                )
+                self.early_data_hook(decrypted_data)
+                method = rsa.verify(
+                    decrypted_data + aeskey + initvector,
+                    signature,
+                    self.other_pubkey,
+                )
                 if method != self.signature_method:
                     return self.get_invalid()
             except (rsa.VerificationError, rsa.DecryptionError):
@@ -96,7 +126,7 @@ class EncryptedProtocol(Protocol):
                 return self.get_invalid()
         except TypeError:
             return self.get_invalid()
-        return self.generate_struct(decrypted)
+        return self.generate_struct(decrypted_data)
 
     def early_data_hook(self, data: bytes):
         """Wird aufgerufen, sobald die Daten entschlüsselt sind."""

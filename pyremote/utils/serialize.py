@@ -15,7 +15,7 @@ _special_methods: dict[
 ] = {}
 
 
-PRIMITIVES = [int, str, bytes, float]
+PRIMITIVES = [int, str, bytes, float, type(None)]
 type Primitive = Union[*PRIMITIVES]
 
 
@@ -81,6 +81,8 @@ def _generate_tree(data: bytes) -> Tree:
 
 def _serialize_primitive(primitive: Primitive) -> bytes:
     """Serialisiert Primitive wie int"""
+    if primitive is None:
+        return b'None'
     if isinstance(primitive, bytes):
         return base64.b64encode(primitive)
     if isinstance(primitive, str):
