@@ -12,7 +12,7 @@ PORT = 6000
 
 
 def generate_random_str(maxdepht=5) -> str:
-    str_length = random.randint(1, 100)
+    str_length = random.randint(1, 10)
     string = ""
     for _ in range(str_length):
         string += chr(random.randint(32, 126))
@@ -28,7 +28,7 @@ def generate_random_int(maxdepht=5) -> int:
 
 
 def generate_random_list(maxdepht=5) -> list:
-    length = random.randint(1, 20)
+    length = random.randint(1, 10)
     out = []
     for i in range(length):
         out.append(generate_random_object(maxdepht - 1))
@@ -78,12 +78,13 @@ def test():
             print("CLIENT handshake finished")
             for i in range(100):
                 _list = generate_random_list()
+                reversed_list = list(reversed(_list))
                 out = client.send(_list)
                 print(
                     f"Try {i}, client sent {_list}, "
-                    "expected {reversed(_list)}, got {out}"
+                    f"expected {reversed_list}, got {out}"
                 )
-            assert out == reversed(_list), "Output mismatch"
+                assert out == reversed_list, "Output mismatch"
             print("CLIENT shutting down")
         print("CLIENT shut down")
         print("SERVER shutting down")

@@ -95,6 +95,8 @@ def _deserialize_primitive(data: Tree) -> Primitive:
     if not len(data[1]) == 1:
         raise ValueError("Invalid data")
     target = _serializables[data[0].decode("utf-8")]
+    if data[1][0] == b"None":
+        return None
     data = base64.b64decode(data[1][0])  # Primitive haben nur ein Argument
     if target in (int, float):
         return target(data)

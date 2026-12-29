@@ -132,8 +132,8 @@ class OTPServer(Server):
             return ObjectTransferProtocolHandshake(), False
         if ObjectTransferProtocolInvalid.is_instance(received):
             return received, True
-        string = received.Object
-        return ObjectTransferProtocolObject(Object=self.callback(string)), False
+        string = received.data
+        return ObjectTransferProtocolObject(data=self.callback(string)), False
 
 
 class OTPClient(Client):
@@ -160,7 +160,7 @@ class OTPClient(Client):
         """Sendet ein Objekt zum Server"""
         received = self.send_data(ObjectTransferProtocolObject(data=data))
         if ObjectTransferProtocolObject.is_instance(received):
-            return received.Object
+            return received.data
         if ObjectTransferProtocolConnectionEnd.is_instance(received):
             self.connection.close()  # Beendet die Verbindung
             self.connection_alive = False

@@ -117,9 +117,13 @@ class Server(abc.ABC):
                     connection.close()
                     return
                 protocol_data = proto.decode_data(buffer)
-                to_send, quit_connection = self.handle_data(
-                    address, protocol_data
-                )
+                try:
+                    to_send, quit_connection = self.handle_data(
+                        address, protocol_data
+                    )
+                except Exception:
+                    connection.sendall(proto.end_connection())
+                    raise
                 if quit_connection:
                     connection.sendall(proto.end_connection())
                     return
