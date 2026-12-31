@@ -3,9 +3,10 @@ pyremote is a small python framework for networking and remote connections
 
 ## Requirements
 
-| Package | Version |
-|---------|---------|
-| rsa     |   4.9.1 |
+|   Package    | Version |
+|--------------|---------|
+| rsa          |   4.9.1 |
+| pycryptodome |   4.8.1 |
 
 ## Contents
 
@@ -104,8 +105,9 @@ Like with the server, encapsulate the Client in a `with`-Block to ensure correct
         ...
         received = client.send(data)  # data is a string
 
+## 
+
 ## Limitations
 
 - pyremote needs Python version 3.12 or higher
-- Due to the missing use of hybrid encryption or TLS, you can only send 245 bytes of message
 - There currently is no certificate that proofs that the server isn't some attacker who wants to use man-in-the-middle

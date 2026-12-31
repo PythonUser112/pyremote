@@ -129,7 +129,7 @@ def _deserialize_tuple(data: Tree) -> tuple:
     elements = data[1]
     out = ()
     for element in elements:
-        out = out + (_deserialize(element),)
+        out = out + (deserialize_tree(element),)
     return out
 
 
@@ -161,7 +161,7 @@ def _serialize_set(_set: set) -> bytes:
 def _deserialize_set(data: Tree):
     out = set()
     for element in data[1]:
-        out.add(_deserialize(element))
+        out.add(deserialize_tree(element))
     return out
 
 
@@ -228,7 +228,8 @@ def serialize(element: object) -> bytes:
     return class_name.encode("utf-8") + b"(" + data + b")"
 
 
-def _deserialize(tree: Tree) -> object:
+def deserialize_tree(tree: Tree) -> object:
+    """Nimmt ein durch _generate_tree erstellten Baum und deserialisiert ihn."""
     if not len(tree) == 2:
         raise ValueError("Invalid data")
     class_name = tree[0].decode("utf-8")
@@ -241,5 +242,7 @@ def _deserialize(tree: Tree) -> object:
 
 def deserialize(data: bytes) -> object:
     """Deserialisiert ein Objekt"""
+    if not isinstance(data, bytes):
+        raise TypeError(f"Expected bytes, got {type(data)}")
     tree = _generate_tree(data)
-    return _deserialize(tree)
+    return deserialize_tree(tree)

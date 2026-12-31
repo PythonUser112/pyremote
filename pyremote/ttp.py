@@ -200,4 +200,6 @@ class TTPClient(Client):
             self.connection.close()  # Beendet die Verbindung
             self.connection_alive = False
             return ""
+        if TextTransferProtocolInvalid.is_instance(received):
+            raise ValueError("Server didn't accept data!")
         raise ValueError(f"Received invalid data: {received}")
